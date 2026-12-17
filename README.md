@@ -71,7 +71,7 @@ After setup, two places in Family Net help you check: **Status → Find devices 
 
 Budget about 30–45 minutes. You need:
 
-- **An always-on computer at home.** A Raspberry Pi 4 or 5 (2 GB of memory or more) is ideal, with **64-bit Raspberry Pi OS Lite** and a wired Ethernet connection to one of your Deco units. Any Linux computer works too. Docker Desktop on Mac or Windows doesn't work for this, because the filter can't tell which device is which.
+- **An always-on computer at home.** A Raspberry Pi 3 Model B or newer is plenty, with **64-bit Raspberry Pi OS Lite** and a wired Ethernet connection to one of your Deco units. Any Linux computer works too. Docker Desktop on Mac or Windows doesn't work for this, because the filter can't tell which device is which.
 - **The Deco app,** signed in as the owner.
 
 ### 1. Set up the Pi
