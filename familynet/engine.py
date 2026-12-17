@@ -28,6 +28,7 @@ from typing import Callable
 from urllib.parse import urlparse
 
 from .adguard import AdGuard, AdGuardError
+from .clues import classify
 from .config import Config
 from .db import DB, Device, Person, normalize_mac
 from .deco import Deco, DecoError
@@ -57,6 +58,9 @@ MANAGED_RULES = [
 
 BLOCKED_REASONS = ["FilteredBlackList", "FilteredParental", "FilteredBlockedService",
                    "FilteredSafeBrowsing", "FilteredInvalid"]
+# Mostly ads, trackers and scam sites: they say little about which device is which.
+# (Blocked *apps* still count: a phone that keeps trying TikTok is a good clue.)
+ACTIVITY_SKIP_REASONS = {"FilteredBlackList", "FilteredParental", "FilteredSafeBrowsing", "FilteredInvalid"}
 
 OWNER_ID = re.compile(r"^fn-p(\d+)$")
 DECO_RETRY_SECONDS = 600
@@ -459,6 +463,10 @@ class Engine:
                 warnings += self.reconcile_clients()
                 self.reconcile_pauses()
                 self.status.last_error = None
+                try:
+                    self.ingest_activity()
+                except Exception:  # only clues for the Devices page: never fail a sync over it
+                    log.warning("Couldn't read the query log for device clues", exc_info=True)
             except AdGuardError as exc:
                 self.status.last_error = str(exc)
                 self._baseline_at = None
@@ -507,6 +515,55 @@ class Engine:
         online = sum(1 for c in clients if c.online)
         return (f"Connected. {len(nodes)} Deco unit(s), {len(clients)} known devices ({online} online), "
                 f"{len(blocked)} on the router's block list.")
+
+    # ---- device clues ----------------------------------------------------------------
+    def ingest_activity(self, max_pages: int = 5, first_run_pages: int = 10) -> int:
+        """Tally what each device looked up since last time. Returns how many queries counted.
+
+        The query log comes newest first, so read until reaching the newest
+        entry handled last time. A small first page keeps the usual
+        once-a-minute check cheap on a Raspberry Pi.
+        """
+        cursor_raw = self.db.get_kv("activity_cursor")
+        cursor = _parse_time(cursor_raw) if cursor_raw else None
+        ip_to_mac = {d.ip: d.mac for d in self.db.devices() if d.ip}
+        counts: dict[str, dict[tuple[str, str], int]] = {}
+        newest, newest_raw, counted = None, None, 0
+        older_than, limit = None, 200
+        for _ in range(max_pages if cursor else first_run_pages):
+            params = {"limit": limit}
+            if older_than:
+                params["older_than"] = older_than
+            page = self.agh._call("GET", "querylog", params=params) or {}
+            entries = page.get("data") or []
+            reached_cursor = False
+            for e in entries:
+                t = _parse_time(e.get("time", ""))
+                if t is None:
+                    continue
+                if cursor and t <= cursor:
+                    reached_cursor = True
+                    break
+                if newest is None or t > newest:
+                    newest, newest_raw = t, e["time"]
+                mac = ip_to_mac.get(e.get("client", ""))
+                if not mac or e.get("reason") in ACTIVITY_SKIP_REASONS:
+                    continue
+                guess, use = classify((e.get("question") or {}).get("name", ""))
+                tally = counts.setdefault(mac, {})
+                if guess:
+                    tally[("hint", guess)] = tally.get(("hint", guess), 0) + 1
+                if use:
+                    tally[("use", use)] = tally.get(("use", use), 0) + 1
+                counted += 1
+            if reached_cursor or not entries or not page.get("oldest"):
+                break
+            older_than, limit = page["oldest"], 1000
+        if counts:
+            self.db.add_activity(counts)
+        if newest_raw:
+            self.db.set_kv("activity_cursor", newest_raw)
+        return counted
 
     # ---- reports -------------------------------------------------------------------
     def recent_client_ips(self, minutes: int = 30, max_pages: int = 20) -> dict[str, int]:

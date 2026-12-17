@@ -130,7 +130,7 @@ At this point nothing is filtered yet, because no device uses the Pi for DNS. Th
 ### 6. Set up your family in Family Net
 
 1. **People:** add each person and choose a level. Start strict; you can relax it later.
-2. **Devices:** devices appear as they use the filter. Name each one and choose who it belongs to. To identify a phone, compare the address shown with the phone's Wi-Fi details (iPhone: Settings → Wi-Fi → ⓘ next to your network).
+2. **Devices:** devices appear as they use the filter. Name each one and choose who it belongs to. Each device shows clues to help you tell them apart: who made it (from its network address), what it probably is (a Samsung TV, a PlayStation, an iPhone…), and the apps it uses most. Clues build up as the device uses the internet. Still not sure? Open Family Net on the device itself, and it's marked **this device**. You can also compare the address shown with the device's Wi-Fi details (iPhone: Settings → Wi-Fi → ⓘ next to your network), or connect the Deco (step 7) and tap **Get names from the Deco** to copy the names the Deco app shows.
 3. On each child's iPhone, set **Private Wi-Fi Address** for your home network to **Fixed** (or Off), so the phone keeps one address and stays matched to its owner. On Android: Wi-Fi → your network → Privacy → **Use device MAC**.
 4. Open the child's page and use **Test a website** to confirm that sites you expect to be blocked really are.
 5. **Status** should show the filter on, the blocklists downloaded, and devices using the filter.

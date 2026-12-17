@@ -186,3 +186,79 @@ def test_deco_units_are_never_blocked_and_do_not_cause_repeat_logins(stack):
     engine.sync()
     assert deco.logins == logins
     assert db.device(node).infrastructure
+
+
+def _ask(port: int, name: str) -> None:
+    """Send one DNS query (type A) to the filter, without waiting for the answer."""
+    import random
+    import socket
+    import struct
+
+    header = struct.pack(">HHHHHH", random.randint(0, 65535), 0x0100, 1, 0, 0, 0)
+    question = b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\0" + struct.pack(">HH", 1, 1)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.sendto(header + question, ("127.0.0.1", port))
+
+
+def _fake_upstream():
+    """A tiny DNS server that answers "no such name" to everything (tests have no internet)."""
+    import socket
+    import threading
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("127.0.0.1", 0))
+
+    def serve():
+        while True:
+            try:
+                data, addr = sock.recvfrom(4096)
+            except OSError:
+                return
+            if len(data) > 12:  # same ID and question; flags: response, NXDOMAIN
+                sock.sendto(data[:2] + b"\x81\x83" + data[4:6] + b"\0\0\0\0\0\0" + data[12:], addr)
+
+    threading.Thread(target=serve, daemon=True).start()
+    return sock
+
+
+def test_device_clues_come_from_the_query_log(stack, no_cloud_lookups):
+    import time
+
+    from familynet.clues import describe
+
+    agh, db, engine, cfg = stack["agh"], stack["db"], stack["engine"], stack["cfg"]
+    engine.sync()
+    upstream = _fake_upstream()
+    agh.set_dns_config({"upstream_dns": [f"127.0.0.1:{upstream.getsockname()[1]}"]})
+    db.record_sighting(SON_PHONE, "127.0.0.1")  # the test's queries come from 127.0.0.1
+    engine.ingest_activity()
+
+    names = ["v16m.tiktokv.com", "api.tiktokv.com", "www.roblox.com", "captive.apple.com",
+             "gateway.icloud.com", "tinder.com", "printer.local"]
+    for name in names:
+        _ask(cfg.agh_dns_port, name)
+    for _ in range(100):
+        if len([e for e in agh.querylog(limit=50) if e.get("client") == "127.0.0.1"]) >= len(names):
+            break
+        time.sleep(0.1)
+
+    assert engine.ingest_activity() == len(names)
+    act = db.activity()[SON_PHONE]
+    uses = dict(act["uses"])
+    assert uses["TikTok"] == 2
+    assert uses["Roblox"] == 1
+    assert uses["tinder.com"] == 1  # blocked apps still count as a clue
+    assert "icloud.com" not in uses and "printer.local" not in uses
+    assert act["hints"] == [("iPhone, iPad or Mac", 1)]
+    clues = describe(SON_PHONE, act)
+    assert clues.guess == "iPhone, iPad or Mac" and clues.uses[0] == "TikTok"
+
+    # Each query counts once: the next read only picks up what's new.
+    assert engine.ingest_activity() == 0
+    _ask(cfg.agh_dns_port, "www.tiktok.com")
+    for _ in range(100):
+        if engine.ingest_activity():
+            break
+        time.sleep(0.1)
+    assert dict(db.activity()[SON_PHONE]["uses"])["TikTok"] == 3
+    upstream.close()

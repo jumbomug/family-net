@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_clues.html" import clue_list, this_device %}
 {% block title %}Devices · Family Net{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -12,6 +13,8 @@
 </div>
 <p class="muted">Devices appear here once they use the filter. Give each one a name you'll recognize and pick
   who it belongs to. Unassigned devices get the <a href="{{ url_for('unassigned') }}">unassigned rules</a>.</p>
+<p class="muted small tip">To tell devices apart, look at who made them and which apps they use. Still not sure?
+  Open this page on the device itself: it's marked <span class="pill pill-me">this device</span>.</p>
 
 {% if not devices %}
   <section class="card"><p>No devices yet. Once the Deco hands out this box as the DNS server (see the setup guide),
@@ -26,10 +29,12 @@
       <div class="device-meta">
         {% if d.infrastructure %}<span class="pill">network equipment</span>{% endif %}
         {% if d.person_id is none and not d.infrastructure %}<span class="pill pill-new">unassigned</span>{% endif %}
+        {{ this_device(d, my_ip) }}
         {% if is_online(d) %}<span class="pill pill-on">online</span>{% endif %}
         {% if d.randomized %}<span class="pill pill-warn" title="Private (randomized) Wi-Fi address: it can change, and the device then shows up here as new">private address</span>{% endif %}
         <span class="muted small">{{ d.ip or 'no IP' }} · {{ d.mac }} · seen {{ d.last_seen | ago }}</span>
       </div>
+      {{ clue_list(clues[d.mac], d) }}
       <label>Name
         <input name="name" value="{{ d.name or '' }}" placeholder="e.g. Sam's iPhone" maxlength="60">
       </label>

@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
 
 from .adguard import AdGuardError
+from .clues import describe
 from .db import DB, LEVELS, normalize_mac
 from .deco import DecoError
 from .engine import FILTER_LISTS, Engine, owner_client_id
@@ -216,6 +217,10 @@ def create_app(engine: Engine) -> Flask:
         flash(f"Added {name}. Now pick which devices are theirs.", "ok")
         return redirect(url_for("person", pid=pid))
 
+    def clues_for(devices) -> dict:
+        activity = db.activity()
+        return {d.mac: describe(d.mac, activity.get(d.mac)) for d in devices}
+
     # ---- a person -------------------------------------------------------------------
     def render_person(person, check=None, check_domain=None):
         devices = db.devices_of(person.id)
@@ -229,7 +234,8 @@ def create_app(engine: Engine) -> Flask:
             "person.html", person=person, devices=devices, candidates=candidates,
             catalog=services_catalog(), baseline=set(PROTECTED_BASELINE_SERVICES),
             child_defaults=CHILD_DEFAULT_SERVICES, blocked=blocked, log_error=log_error,
-            check=check, check_domain=check_domain,
+            check=check, check_domain=check_domain, clues=clues_for(devices + candidates),
+            my_ip=request.remote_addr,
         )
 
     @app.get("/people/<int:pid>")
@@ -339,7 +345,8 @@ def create_app(engine: Engine) -> Flask:
     def devices():
         all_devices = db.devices()
         all_devices.sort(key=lambda d: (d.infrastructure, d.person_id is not None, not is_online(d), d.label.lower()))
-        return render_template("devices.html", devices=all_devices, people=db.people())
+        return render_template("devices.html", devices=all_devices, people=db.people(),
+                               clues=clues_for(all_devices), my_ip=request.remote_addr)
 
     @app.post("/devices/<mac>")
     def device_update(mac: str):

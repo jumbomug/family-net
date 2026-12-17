@@ -6,7 +6,7 @@ import json
 import sqlite3
 import threading
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +33,15 @@ CREATE TABLE IF NOT EXISTS devices (
 CREATE TABLE IF NOT EXISTS kv (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
+);
+-- What each device looks up: apps/sites it uses ('use') and device-type hints ('hint').
+CREATE TABLE IF NOT EXISTS device_activity (
+    mac TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    item TEXT NOT NULL,
+    hits INTEGER NOT NULL DEFAULT 0,
+    last_seen TEXT NOT NULL,
+    PRIMARY KEY (mac, kind, item)
 );
 """
 
@@ -284,4 +293,37 @@ class DB:
             self._exec("UPDATE devices SET person_id = ? WHERE mac = ?", (person_id, mac))
 
     def forget_device(self, mac: str) -> None:
-        self._exec("DELETE FROM devices WHERE mac = ?", (normalize_mac(mac),))
+        mac = normalize_mac(mac)
+        with self._lock:
+            self._conn.execute("DELETE FROM device_activity WHERE mac = ?", (mac,))
+            self._conn.execute("DELETE FROM devices WHERE mac = ?", (mac,))
+            self._conn.commit()
+
+    # ---- what devices look up ----------------------------------------------
+    def add_activity(self, counts: dict[str, dict[tuple[str, str], int]], *,
+                     keep: int = 40, max_age_days: int = 30) -> None:
+        """Add {mac: {(kind, item): hits}} and drop old or minor entries."""
+        ts = now_iso()
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=max_age_days)).replace(microsecond=0).isoformat()
+        with self._lock:
+            for mac, items in counts.items():
+                for (kind, item), hits in items.items():
+                    self._conn.execute(
+                        "INSERT INTO device_activity(mac, kind, item, hits, last_seen) VALUES(?, ?, ?, ?, ?) "
+                        "ON CONFLICT(mac, kind, item) DO UPDATE SET hits = hits + excluded.hits, "
+                        "last_seen = excluded.last_seen",
+                        (normalize_mac(mac), kind, item, hits, ts))
+            self._conn.execute("DELETE FROM device_activity WHERE last_seen < ?", (cutoff,))
+            self._conn.execute(
+                "DELETE FROM device_activity WHERE rowid IN (SELECT rowid FROM ("
+                "  SELECT rowid, ROW_NUMBER() OVER (PARTITION BY mac, kind ORDER BY hits DESC, item) AS n"
+                "  FROM device_activity) WHERE n > ?)", (keep,))
+            self._conn.commit()
+
+    def activity(self) -> dict[str, dict[str, list[tuple[str, int]]]]:
+        """{mac: {"uses": [(item, hits), ...], "hints": [...]}}, most hits first."""
+        out: dict[str, dict[str, list[tuple[str, int]]]] = {}
+        for r in self._all("SELECT mac, kind, item, hits FROM device_activity ORDER BY hits DESC, item"):
+            key = "uses" if r["kind"] == "use" else "hints"
+            out.setdefault(r["mac"], {"uses": [], "hints": []})[key].append((r["item"], r["hits"]))
+        return out

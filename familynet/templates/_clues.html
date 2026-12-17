@@ -1,0 +1,24 @@
+{# What we know about a device, to help you tell which one it is. #}
+{% macro clue_list(c, d) -%}
+{% if not c.empty %}
+<dl class="clues small">
+  {% if c.guess %}<div><dt>Probably</dt><dd>{{ c.guess }}</dd></div>{% endif %}
+  {% if c.maker %}<div><dt>Made by</dt><dd>{{ c.maker }}</dd></div>
+  {% elif d.randomized %}<div><dt>Made by</dt><dd>hidden by its private address</dd></div>{% endif %}
+  {% if c.uses %}<div><dt>Uses</dt><dd>{{ c.uses | join(', ') }}</dd></div>{% endif %}
+</dl>
+{% else %}
+<p class="muted small">No clues yet. They appear once the device has used the internet for a little while.</p>
+{% endif %}
+{%- endmacro %}
+
+{% macro clue_line(c) -%}
+{%- set bits = [] -%}
+{%- if c.guess %}{% set _ = bits.append(c.guess) %}{% elif c.maker %}{% set _ = bits.append(c.maker) %}{% endif -%}
+{%- if c.uses %}{% set _ = bits.append('uses ' ~ (c.uses[:3] | join(', '))) %}{% endif -%}
+{{ bits | join(' · ') }}
+{%- endmacro %}
+
+{% macro this_device(d, my_ip) -%}
+{% if my_ip and d.ip == my_ip %}<span class="pill pill-me" title="You're looking at this page on this device">this device</span>{% endif %}
+{%- endmacro %}

@@ -136,6 +136,7 @@ legend { font-weight: 700; margin-bottom: .5rem; }
 .pill-on { background: #dcfae6; color: #085d3a; }
 .pill-warn { background: #fef0c7; color: #93370d; }
 .pill-new { background: #fee4e2; color: #912018; }
+.pill-me { background: #dbe7ff; color: #1b3a8c; }
 
 .device-list { list-style: none; padding: 0; margin: 0 0 .5rem; }
 .device-list li { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .65rem 0; border-bottom: 1px solid var(--line); }
@@ -175,6 +176,11 @@ legend { font-weight: 700; margin-bottom: .5rem; }
 .device-form .btn { align-self: flex-start; min-width: 110px; }
 .device-meta { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
 .device-meta .pill { margin-left: 0; }
+.clues { margin: 0; display: grid; gap: .2rem; }
+.clues div { display: grid; grid-template-columns: 5.2rem 1fr; gap: .5rem; }
+.clues dt { color: var(--muted); }
+.clues dd { margin: 0; overflow-wrap: anywhere; }
+.check span .small:not(.muted) { display: block; }
 .forget { align-self: flex-end; }
 
 .facts { list-style: none; padding: 0; margin: 0 0 1rem; }

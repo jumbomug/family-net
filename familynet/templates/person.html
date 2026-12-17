@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_clues.html" import clue_line, this_device %}
 {% block title %}{{ person.name }} · Family Net{% endblock %}
 {% block content %}
 <p><a href="{{ url_for('dashboard') }}" class="back">&larr; People</a></p>
@@ -36,8 +37,10 @@
     <li>
       <div>
         <strong>{{ d.label }}</strong>
+        {{ this_device(d, my_ip) }}
         {% if is_online(d) %}<span class="pill pill-on">online</span>{% endif %}
         {% if d.randomized %}<span class="pill pill-warn" title="This device uses a private (randomized) Wi-Fi address">private address</span>{% endif %}
+        {% set line = clue_line(clues[d.mac]) %}{% if line %}<div class="small">{{ line }}</div>{% endif %}
         <div class="muted small">{{ d.ip or 'no IP yet' }} · {{ d.mac }} · seen {{ d.last_seen | ago }}</div>
       </div>
       <form method="post" action="{{ url_for('person_remove_device', pid=person.id, mac=d.mac) }}">
@@ -63,8 +66,10 @@
         <label class="check">
           <input type="checkbox" name="mac" value="{{ d.mac }}">
           <span><strong>{{ d.label }}</strong>
+            {{ this_device(d, my_ip) }}
             {% if is_online(d) %}<span class="pill pill-on">online</span>{% endif %}
             {% if d.randomized %}<span class="pill pill-warn">private address</span>{% endif %}
+            {% set line = clue_line(clues[d.mac]) %}{% if line %}<span class="small">{{ line }}</span>{% endif %}
             <span class="muted small">{{ d.ip or '' }} · {{ d.mac }} · seen {{ d.last_seen | ago }}</span></span>
         </label>
         {% endfor %}
