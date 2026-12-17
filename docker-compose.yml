@@ -1,0 +1,36 @@
+# Family Net: AdGuard Home (the DNS filter) + the Family Net control panel.
+# Both use the host's network so the filter sees each device's real address.
+services:
+  adguardhome:
+    image: adguard/adguardhome:v1.0.2
+    container_name: familynet-adguard
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["/opt/adguardhome/AdGuardHome"]
+    # The web admin only listens on this box itself (127.0.0.1), so nobody
+    # else on the Wi-Fi can reach it. Family Net manages it for you.
+    command:
+      - --no-check-update
+      - -c
+      - /opt/adguardhome/conf/AdGuardHome.yaml
+      - -w
+      - /opt/adguardhome/work
+      - --web-addr
+      - 127.0.0.1:3000
+    volumes:
+      - ./adguard/conf:/opt/adguardhome/conf
+      - ./adguard/work:/opt/adguardhome/work
+
+  familynet:
+    build: .
+    container_name: familynet
+    network_mode: host
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data
+    depends_on:
+      - adguardhome
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true

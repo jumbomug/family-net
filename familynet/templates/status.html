@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Status · Family Net{% endblock %}
+{% block content %}
+<h1>Status</h1>
+
+<section class="card">
+  <h2>Filter</h2>
+  {% if agh_error %}
+    <div class="flash flash-error"><strong>The filter (AdGuard Home) isn't responding.</strong> {{ agh_error }}</div>
+  {% else %}
+    <ul class="facts">
+      <li><span>Filtering</span> <strong class="{{ 'ok' if agh.protection_enabled else 'bad' }}">{{ 'On' if agh.protection_enabled else 'Off' }}</strong></li>
+      <li><span>AdGuard Home version</span> <strong>{{ agh.version }}</strong></li>
+      <li><span>Last sync</span> <strong>{{ status.last_sync | ago if status.last_sync else 'not yet' }}</strong></li>
+      <li><span>Devices using the filter (last 30 min)</span> <strong>{{ active | length }}</strong></li>
+    </ul>
+    {% if active | length <= 1 %}
+      <div class="flash flash-error">Almost nothing is using the filter. Check that the Deco's DHCP settings give out
+        this box's address as the DNS server, then restart the main Deco (step 4 of the setup guide).</div>
+    {% endif %}
+    {% if status.last_error %}<div class="flash flash-error">{{ status.last_error }}</div>{% endif %}
+    {% for w in status.warnings %}<div class="flash flash-warn">{{ w }}</div>{% endfor %}
+
+    <h3>Blocklists</h3>
+    <ul class="facts">
+      {% for f in lists %}
+        <li><span>{{ f.name }}</span>
+          <strong class="{{ 'ok' if f.enabled and f.rules_count else 'bad' }}">
+            {% if not f.added %}not added yet (retrying){% elif not f.enabled %}off{% elif f.rules_count %}{{ '{:,}'.format(f.rules_count) }} rules{% else %}not downloaded yet{% endif %}
+          </strong></li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+  <form method="post" action="{{ url_for('status_sync') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="btn" type="submit">Reapply all settings now</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Deco router</h2>
+  {% if not deco_enabled %}
+    <p class="muted">Not connected. Pausing works through the filter alone. To also block paused devices at the router,
+      and to spot devices that skip the filter, add <code>DECO_HOST</code> and <code>DECO_PASSWORD</code> to <code>.env</code>.</p>
+  {% else %}
+    <ul class="facts">
+      <li><span>Router</span> <strong>{{ cfg.deco_host }}</strong></li>
+      <li><span>Block paused devices at the router</span> <strong>{{ 'Yes' if cfg.deco_block_on_pause else 'No' }}</strong></li>
+      {% if status.deco_when %}<li><span>Last router update</span> <strong>{{ status.deco_when | ago }}</strong></li>{% endif %}
+    </ul>
+    {% if status.deco_error %}<div class="flash flash-error">{{ status.deco_error }}</div>
+    {% elif status.deco_message %}<div class="flash flash-ok">{{ status.deco_message }}</div>{% endif %}
+    <div class="button-row">
+      <form method="post" action="{{ url_for('status_deco_test') }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="btn" type="submit">Test the connection</button>
+      </form>
+      <form method="post" action="{{ url_for('status_network_check') }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="btn btn-primary" type="submit">Find devices skipping the filter</button>
+      </form>
+    </div>
+    <p class="muted small">Each of these logs in to the Deco once, which may sign the Deco app out.</p>
+  {% endif %}
+</section>
+
+{% if report %}
+<section class="card" id="report">
+  <h2>Devices online right now</h2>
+  {% if report.skipping %}
+    <div class="flash flash-warn"><strong>{{ report.skipping | length }} online device{{ 's' if report.skipping | length != 1 }}
+      sent no lookups to the filter in the last hour.</strong> Some may just be idle (printers, smart plugs). A phone, tablet
+      or computer on this list is probably using its own DNS settings, a VPN or encrypted DNS, so the filter can't see it.</div>
+  {% else %}
+    <div class="flash flash-ok">Every online device is using the filter.</div>
+  {% endif %}
+  <table class="log">
+    <thead><tr><th>Device</th><th>Owner</th><th>Lookups (1 h)</th></tr></thead>
+    <tbody>
+    {% for r in report.rows %}
+      <tr class="{{ 'row-warn' if not r.queries }}">
+        <td class="break"><strong>{{ r.name }}</strong><div class="muted small">{{ r.ip or '' }} · {{ r.mac }}</div></td>
+        <td>{{ r.owner or 'Unassigned' }}</td>
+        <td>{{ r.queries if r.queries else 'none' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Sign out</h2>
+  <form method="post" action="{{ url_for('logout') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="btn btn-quiet" type="submit">Sign out of Family Net</button>
+  </form>
+</section>
+{% endblock %}

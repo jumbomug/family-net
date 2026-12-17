@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Devices · Family Net{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Devices</h1>
+  {% if deco_enabled %}
+  <form method="post" action="{{ url_for('devices_import') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="btn" type="submit" title="Logs in to the Deco once to read device names">Get names from the Deco</button>
+  </form>
+  {% endif %}
+</div>
+<p class="muted">Devices appear here once they use the filter. Give each one a name you'll recognize and pick
+  who it belongs to. Unassigned devices get the <a href="{{ url_for('unassigned') }}">unassigned rules</a>.</p>
+
+{% if not devices %}
+  <section class="card"><p>No devices yet. Once the Deco hands out this box as the DNS server (see the setup guide),
+    devices show up here within a minute or two.</p></section>
+{% endif %}
+
+<div class="device-cards">
+{% for d in devices %}
+  <section class="card device-card {{ 'is-unassigned' if d.person_id is none and not d.infrastructure }}" id="d-{{ d.mac | replace(':', '') }}">
+    <form method="post" action="{{ url_for('device_update', mac=d.mac) }}" class="device-form">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <div class="device-meta">
+        {% if d.infrastructure %}<span class="pill">network equipment</span>{% endif %}
+        {% if d.person_id is none and not d.infrastructure %}<span class="pill pill-new">unassigned</span>{% endif %}
+        {% if is_online(d) %}<span class="pill pill-on">online</span>{% endif %}
+        {% if d.randomized %}<span class="pill pill-warn" title="Private (randomized) Wi-Fi address: it can change, and the device then shows up here as new">private address</span>{% endif %}
+        <span class="muted small">{{ d.ip or 'no IP' }} · {{ d.mac }} · seen {{ d.last_seen | ago }}</span>
+      </div>
+      <label>Name
+        <input name="name" value="{{ d.name or '' }}" placeholder="e.g. Sam's iPhone" maxlength="60">
+      </label>
+      {% if d.infrastructure %}
+      <input type="hidden" name="owner" value="">
+      {% else %}
+      <label>Belongs to
+        <select name="owner">
+          <option value="">Nobody (unassigned rules)</option>
+          {% for p in people %}
+            <option value="{{ p.id }}" {% if d.person_id == p.id %}selected{% endif %}>{{ p.name }} ({{ LEVEL_INFO[p.level].title }})</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endif %}
+      <button class="btn btn-primary" type="submit">Save</button>
+    </form>
+    <form method="post" action="{{ url_for('device_forget', mac=d.mac) }}" class="forget">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="btn btn-small btn-quiet" type="submit">Forget</button>
+    </form>
+  </section>
+{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block content %}
+{% if status.last_error %}
+<div class="flash flash-error" role="alert">
+  <strong>The filter isn't responding.</strong> {{ status.last_error }}
+  <a href="{{ url_for('status') }}">See Status</a>
+</div>
+{% endif %}
+
+{% set new_count = unassigned | length %}
+{% if new_count %}
+<a class="notice" href="{{ url_for('devices') }}">
+  <strong>{{ new_count }} device{{ 's' if new_count != 1 }} {{ 'don’t' if new_count != 1 else 'doesn’t' }} belong to anyone yet.</strong>
+  Until you assign them, they get the unassigned-devices rules. Tap to assign.
+</a>
+{% endif %}
+
+<div class="grid">
+  {% for p in people %}
+    {% set devs = by_person.get(p.id, []) %}
+    <article class="person-card {{ 'is-paused' if p.paused }}">
+      <a class="person-link" href="{{ url_for('person', pid=p.id) }}">
+        <div class="person-head">
+          <span class="avatar" aria-hidden="true">{{ p.name[:1] | upper }}</span>
+          <div>
+            <h2>{{ p.name }}</h2>
+            <span class="badge badge-{{ p.level }}">{{ LEVEL_INFO[p.level].title }}</span>
+          </div>
+        </div>
+        <p class="muted small">
+          {{ devs | length }} device{{ 's' if devs | length != 1 }}
+          {%- set ns = namespace(on=0) -%}
+          {%- for d in devs %}{% if is_online(d) %}{% set ns.on = ns.on + 1 %}{% endif %}{% endfor -%}
+          {%- if devs %} · {{ ns.on }} online{% endif %}
+        </p>
+      </a>
+      <form method="post" action="{{ url_for('person_pause', pid=p.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="back" value="{{ url_for('dashboard') }}">
+        {% if p.paused %}
+          <input type="hidden" name="paused" value="0">
+          <p class="state state-paused"><span class="dot"></span>Internet paused</p>
+          <button class="btn btn-resume btn-block" type="submit">Turn internet back on</button>
+        {% else %}
+          <input type="hidden" name="paused" value="1">
+          <p class="state state-on"><span class="dot"></span>Internet on</p>
+          <button class="btn btn-pause btn-block" type="submit">Pause internet</button>
+        {% endif %}
+      </form>
+    </article>
+  {% endfor %}
+
+  <article class="person-card unassigned-card {{ 'is-paused' if policy.paused }}">
+    <a class="person-link" href="{{ url_for('unassigned') }}">
+      <div class="person-head">
+        <span class="avatar avatar-muted" aria-hidden="true">?</span>
+        <div>
+          <h2>Unassigned devices</h2>
+          <span class="badge badge-{{ policy.level }}">{{ LEVEL_INFO[policy.level].title }} rules</span>
+        </div>
+      </div>
+      <p class="muted small">Anything new or not yet assigned, including guests</p>
+    </a>
+    <form method="post" action="{{ url_for('unassigned_pause') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="{{ url_for('dashboard') }}">
+      {% if policy.paused %}
+        <input type="hidden" name="paused" value="0">
+        <p class="state state-paused"><span class="dot"></span>Internet paused</p>
+        <button class="btn btn-resume btn-block" type="submit">Turn internet back on</button>
+      {% else %}
+        <input type="hidden" name="paused" value="1">
+        <p class="state state-on"><span class="dot"></span>Internet on</p>
+        <button class="btn btn-pause btn-block" type="submit">Pause internet</button>
+      {% endif %}
+    </form>
+  </article>
+</div>
+
+<section class="card">
+  <h2>Add a person</h2>
+  <form method="post" action="{{ url_for('add_person') }}" class="row-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label class="grow">Name
+      <input name="name" maxlength="40" required placeholder="e.g. Sam">
+    </label>
+    <label>Protection
+      <select name="level">
+        {% for level in LEVELS %}
+          <option value="{{ level }}" {% if level == 'teen' %}selected{% endif %}>{{ LEVEL_INFO[level].title }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="btn btn-primary" type="submit">Add</button>
+  </form>
+</section>
+{% endblock %}

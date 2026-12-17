@@ -1,0 +1,61 @@
+{# Shared rules editor. Expects: levels, current_level, chosen (list), youtube (bool),
+   catalog, baseline (set), child_defaults (list), action (url) #}
+<form method="post" action="{{ action }}" class="stack rules-form" data-child-defaults="{{ child_defaults | join(',') }}">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {% if show_name %}
+  <label>Name
+    <input name="name" value="{{ name }}" maxlength="40" required>
+  </label>
+  {% endif %}
+
+  <fieldset class="levels">
+    <legend>Protection level</legend>
+    {% for level in levels %}
+    <label class="level-option">
+      <input type="radio" name="level" value="{{ level }}" {% if level == current_level %}checked{% endif %}>
+      <span>
+        <strong>{{ LEVEL_INFO[level].title }}</strong>
+        <span class="muted small">{{ LEVEL_INFO[level].summary }}</span>
+      </span>
+    </label>
+    {% endfor %}
+  </fieldset>
+
+  <label class="check protected-only">
+    <input type="checkbox" name="youtube" {% if youtube %}checked{% endif %}>
+    <span>YouTube Restricted Mode <span class="muted small">(hides mature videos and comments)</span></span>
+  </label>
+
+  <fieldset class="services">
+    <legend>Blocked apps &amp; sites</legend>
+    {% if catalog is none %}
+      <p class="flash flash-error">Can't load the app list right now because the filter isn't responding.
+        {% for s in chosen %}<input type="hidden" name="services" value="{{ s }}">{% endfor %}</p>
+    {% else %}
+      <p class="muted small protected-only">Always blocked at this level: iCloud Private Relay, OnlyFans, dating apps and gambling sites.</p>
+      {% for gid, title, items in catalog %}
+        {% set ns = namespace(n=0) %}
+        {% for s in items %}{% if s.id in chosen %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}
+        <details class="svc-group" {% if ns.n %}open{% endif %}>
+          <summary>{{ title }} <span class="count" data-count>{{ ns.n if ns.n else '' }}</span></summary>
+          <div class="svc-list">
+            {% for s in items %}
+              {% set locked = s.id in baseline %}
+              {% set locked_now = locked and current_level != 'adult' %}
+              <label class="svc" {% if locked %}title="Always blocked for Teen and Child"{% endif %}>
+                <input type="checkbox" name="services" value="{{ s.id }}"
+                  {% if s.id in chosen or locked_now %}checked{% endif %}
+                  {% if locked %}data-locked{% endif %}
+                  {% if locked_now %}disabled{% endif %}>
+                <img src="data:image/svg+xml;base64,{{ s.icon_svg }}" alt="" width="18" height="18" loading="lazy">
+                {{ s.name }}
+              </label>
+            {% endfor %}
+          </div>
+        </details>
+      {% endfor %}
+    {% endif %}
+  </fieldset>
+
+  <button class="btn btn-primary" type="submit">Save rules</button>
+</form>

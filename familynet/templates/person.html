@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}{{ person.name }} · Family Net{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('dashboard') }}" class="back">&larr; People</a></p>
+
+<section class="card hero {{ 'is-paused' if person.paused }}">
+  <div class="person-head">
+    <span class="avatar" aria-hidden="true">{{ person.name[:1] | upper }}</span>
+    <div>
+      <h1>{{ person.name }}</h1>
+      <span class="badge badge-{{ person.level }}">{{ LEVEL_INFO[person.level].title }}</span>
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('person_pause', pid=person.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    {% if person.paused %}
+      <input type="hidden" name="paused" value="0">
+      <p class="state state-paused"><span class="dot"></span>Internet paused on all {{ devices | length }} of {{ person.name }}'s devices</p>
+      <button class="btn btn-resume btn-block btn-lg" type="submit">Turn internet back on</button>
+    {% else %}
+      <input type="hidden" name="paused" value="1">
+      <p class="state state-on"><span class="dot"></span>Internet on</p>
+      <button class="btn btn-pause btn-block btn-lg" type="submit">Pause internet</button>
+    {% endif %}
+  </form>
+  {% if not devices %}
+    <p class="muted small">Pausing does nothing until you add {{ person.name }}'s devices below.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Devices</h2>
+  {% if devices %}
+  <ul class="device-list">
+    {% for d in devices %}
+    <li>
+      <div>
+        <strong>{{ d.label }}</strong>
+        {% if is_online(d) %}<span class="pill pill-on">online</span>{% endif %}
+        {% if d.randomized %}<span class="pill pill-warn" title="This device uses a private (randomized) Wi-Fi address">private address</span>{% endif %}
+        <div class="muted small">{{ d.ip or 'no IP yet' }} · {{ d.mac }} · seen {{ d.last_seen | ago }}</div>
+      </div>
+      <form method="post" action="{{ url_for('person_remove_device', pid=person.id, mac=d.mac) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="btn btn-small btn-quiet" type="submit">Remove</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+    <p class="muted">No devices yet.</p>
+  {% endif %}
+
+  {% if candidates %}
+  <details class="add-devices" {% if not devices %}open{% endif %}>
+    <summary>Add devices</summary>
+    <form method="post" action="{{ url_for('person_add_device', pid=person.id) }}" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <p class="muted small">Unassigned devices, most recently seen first. To find a phone or tablet, look up its
+        Wi-Fi address in its settings (iPhone: Settings &rsaquo; Wi-Fi &rsaquo; &#9432; next to your network).</p>
+      <div class="pick-list">
+        {% for d in candidates %}
+        <label class="check">
+          <input type="checkbox" name="mac" value="{{ d.mac }}">
+          <span><strong>{{ d.label }}</strong>
+            {% if is_online(d) %}<span class="pill pill-on">online</span>{% endif %}
+            {% if d.randomized %}<span class="pill pill-warn">private address</span>{% endif %}
+            <span class="muted small">{{ d.ip or '' }} · {{ d.mac }} · seen {{ d.last_seen | ago }}</span></span>
+        </label>
+        {% endfor %}
+      </div>
+      <button class="btn btn-primary" type="submit">Add selected devices</button>
+    </form>
+  </details>
+  {% endif %}
+  {% if devices | selectattr('randomized') | list %}
+    <p class="muted small tip">Devices marked <em>private address</em> can change their Wi-Fi address. If one does, it
+      shows up as a new unassigned device and gets the unassigned rules until you reassign it. To stop that, set the device
+      to use a fixed address on your Wi-Fi (iPhone: Private Wi-Fi Address &rarr; <em>Fixed</em> or <em>Off</em>).</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Rules</h2>
+  {% with action=url_for('person_settings', pid=person.id), levels=LEVELS, current_level=person.level,
+          chosen=person.blocked_services, youtube=person.youtube_restricted, show_name=true, name=person.name %}
+    {% include "_rules.html" %}
+  {% endwith %}
+</section>
+
+<section class="card" id="check">
+  <h2>Test a website</h2>
+  <p class="muted small">Check whether a site is blocked for {{ person.name }} right now.</p>
+  <form method="post" action="{{ url_for('person_check', pid=person.id) }}#check" class="row-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label class="grow"><span class="sr-only">Website</span>
+      <input name="site" placeholder="e.g. reddit.com" value="{{ check_domain or '' }}" inputmode="url" autocapitalize="off" required>
+    </label>
+    <button class="btn" type="submit">Test</button>
+  </form>
+  {% if check %}
+    {% if check.error %}
+      <div class="flash flash-error">{{ check.error }}</div>
+    {% else %}
+      {% set is_blocked = check.reason.startswith('Filtered') and check.reason != 'FilteredSafeSearch' %}
+      <div class="result {{ 'result-blocked' if is_blocked else 'result-allowed' }}">
+        <strong>{{ check_domain }}</strong>: {{ REASON_TEXT.get(check.reason, check.reason) }}
+        {% if check.service_name %}({{ check.service_name }}){% endif %}
+        {% if check.rules %}<div class="muted small">Rule: <code>{{ check.rules[0].text }}</code></div>{% endif %}
+      </div>
+    {% endif %}
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Recently blocked</h2>
+  {% if log_error %}
+    <p class="flash flash-error">{{ log_error }}</p>
+  {% elif blocked %}
+    <table class="log">
+      <thead><tr><th>When</th><th>Site</th><th>Why</th></tr></thead>
+      <tbody>
+      {% for e in blocked %}
+        <tr>
+          <td class="nowrap">{{ e.time | ago }}</td>
+          <td class="break">{{ e.question.name if e.question else '' }}</td>
+          <td>{{ e.service_name or REASON_TEXT.get(e.reason, e.reason) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">Nothing blocked recently.</p>
+  {% endif %}
+</section>
+
+<section class="card danger">
+  <h2>Remove {{ person.name }}</h2>
+  <p class="muted small">Their devices become unassigned and get the unassigned-devices rules.</p>
+  <form method="post" action="{{ url_for('person_delete', pid=person.id) }}" data-confirm="Remove {{ person.name }}? Their devices will get the unassigned rules.">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="btn btn-danger" type="submit">Remove person</button>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='app.js') }}"></script>{% endblock %}

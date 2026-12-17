@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Unassigned devices · Family Net{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('dashboard') }}" class="back">&larr; People</a></p>
+
+<section class="card hero {{ 'is-paused' if policy.paused }}">
+  <div class="person-head">
+    <span class="avatar avatar-muted" aria-hidden="true">?</span>
+    <div>
+      <h1>Unassigned devices</h1>
+      <span class="badge badge-{{ policy.level }}">{{ LEVEL_INFO[policy.level].title }} rules</span>
+    </div>
+  </div>
+  <p class="muted">These rules cover every device that isn't assigned to a person: new devices, guests, and phones
+    whose private Wi-Fi address just changed. They can't be set to Adult, so a device nobody recognizes is
+    always filtered.</p>
+  <form method="post" action="{{ url_for('unassigned_pause') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    {% if policy.paused %}
+      <input type="hidden" name="paused" value="0">
+      <p class="state state-paused"><span class="dot"></span>Internet paused for unassigned devices</p>
+      <button class="btn btn-resume btn-block btn-lg" type="submit">Turn internet back on</button>
+    {% else %}
+      <input type="hidden" name="paused" value="1">
+      <p class="state state-on"><span class="dot"></span>Internet on</p>
+      <button class="btn btn-pause btn-block btn-lg" type="submit">Pause internet</button>
+      <p class="muted small">Pausing also cuts off TVs, speakers and smart-home gadgets you haven't assigned to anyone.
+        This pause works through the DNS filter only, not the router's block list.</p>
+    {% endif %}
+  </form>
+</section>
+
+<section class="card">
+  <h2>Rules</h2>
+  {% with action=url_for('unassigned_settings'), levels=['teen', 'child'], current_level=policy.level,
+          chosen=policy.blocked_services, youtube=policy.youtube_restricted, show_name=false %}
+    {% include "_rules.html" %}
+  {% endwith %}
+</section>
+
+<section class="card">
+  <h2>{{ devices | length }} unassigned device{{ 's' if devices | length != 1 }}</h2>
+  {% if devices %}
+    <p><a class="btn" href="{{ url_for('devices') }}">Assign devices to people</a></p>
+  {% else %}
+    <p class="muted">Every device you've seen belongs to someone.</p>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='app.js') }}"></script>{% endblock %}
